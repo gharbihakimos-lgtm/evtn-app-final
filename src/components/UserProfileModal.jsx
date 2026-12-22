@@ -3,9 +3,11 @@ import { X, Trophy, Car } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const UserProfileModal = ({ isOpen, onClose }) => {
-  const { user, updateUserProfile, getLeaderboard } = useAuth();
+  const { user, updateUserProfile, getLeaderboard, deleteAccount } = useAuth();
   const [activeTab, setActiveTab] = useState('profil');
   const [leaderboard, setLeaderboard] = useState([]);
+  const [accountError, setAccountError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   
   // Local state for form
   const [vehicleType, setVehicleType] = useState('');
@@ -46,6 +48,20 @@ const UserProfileModal = ({ isOpen, onClose }) => {
         connectors: connectors
       }
     });
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Supprimer définitivement votre compte et vos données associées ? Cette action est irréversible.')) return;
+    setDeletingAccount(true);
+    setAccountError('');
+    try {
+      await deleteAccount();
+      onClose();
+    } catch (error) {
+      setAccountError(error.message || 'Impossible de supprimer le compte.');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   return (
@@ -128,6 +144,10 @@ const UserProfileModal = ({ isOpen, onClose }) => {
                   </button>
                 </div>
               </form>
+              {accountError && <div className="error-message" role="alert">{accountError}</div>}
+              <button type="button" className="btn btn-outline full-width" onClick={handleDeleteAccount} disabled={deletingAccount} style={{ marginTop: '1rem', color: '#dc2626' }}>
+                {deletingAccount ? 'Suppression en cours…' : 'Supprimer mon compte'}
+              </button>
             </div>
           )}
 
