@@ -62,20 +62,56 @@ const StationDetail = () => {
   const station = selectedStation;
   const isFavorite = user?.favorites?.includes(station.id);
 
-  const handleStatusUpdate = (newStatus) => {
-    updateStationStatus(station.id, newStatus, user?.name || 'Anonyme');
+  const openStationDirections = (provider) => {
+    const destination = `${station.lat},${station.lng}`;
+    const directionsWindow = window.open('about:blank', '_blank');
+    const openRoute = (origin = '') => {
+      const url = provider === 'waze'
+        ? `https://waze.com/ul?ll=${encodeURIComponent(destination)}&navigate=yes`
+        : `https://www.google.com/maps/dir/?api=1${origin ? `&origin=${encodeURIComponent(origin)}` : ''}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+      if (directionsWindow) directionsWindow.location.href = url;
+      else window.location.href = url;
+    };
+
+    if (!navigator.geolocation) {
+      openRoute();
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => openRoute(`${coords.latitude},${coords.longitude}`),
+      () => openRoute(),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
   };
 
-  const handleCheckIn = (minutes) => {
+  const handleStatusUpdate = async (newStatus) => {
+    if (isFirebaseConfigured && !isAuthenticated) {
+      window.alert('Connectez-vous pour signaler le statut de cette borne.');
+      return false;
+    }
+    return updateStationStatus(station.id, newStatus, user?.name || 'Anonyme');
+  };
+
+  const handleCheckIn = async (minutes) => {
+    if (isFirebaseConfigured && !isAuthenticated) {
+      window.alert('Connectez-vous pour utiliser le check-in.');
+      return;
+    }
     const busyUntil = new Date(Date.now() + minutes * 60000).toISOString();
-    updateStationStatus(station.id, 'busy', user?.name || 'Anonyme', busyUntil);
+    const updated = await updateStationStatus(station.id, 'busy', user?.name || 'Anonyme', busyUntil);
+    if (!updated) return;
     setShowCheckIn(false);
-    if (addPoints) addPoints(2); // Award 2 points for check-in
+    if (addPoints) addPoints('checkin', station.id);
   };
 
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
     if (!newReview.comment.trim()) return;
+    if (isFirebaseConfigured && !isAuthenticated) {
+      window.alert('Connectez-vous pour publier un avis.');
+      return;
+    }
     
     setIsSubmittingReview(true);
     try {
@@ -94,10 +130,10 @@ const StationDetail = () => {
         ...(photoUrl && { photoUrl })
       };
       
-      await addReview(station.id, reviewData);
+      const savedReview = await addReview(station.id, reviewData);
       
       // Add to local state to update UI immediately
-      setReviews(prev => [{...reviewData, createdAt: new Date().toISOString(), id: Math.random().toString()}, ...prev]);
+      setReviews(prev => [savedReview, ...prev]);
       setNewReview({ rating: 5, comment: '' });
       setPhotoFile(null);
     } finally {
@@ -267,16 +303,24 @@ const StationDetail = () => {
         </div>
 
         <div className="action-buttons-row" style={{ marginTop: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap', display: 'flex', gap: '0.5rem' }}>
-          <a 
-            href={`https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lng}`} 
-            target="_blank" 
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => openStationDirections('google')}
             className="btn-primary"
             style={{ flex: 1, justifyContent: 'center', padding: '0.8rem', minWidth: '150px' }}
           >
             <Navigation size={18} />
-            <span>Y aller (GPS)</span>
-          </a>
+            <span>Google Maps (GPS)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openStationDirections('waze')}
+            className="btn-primary"
+            style={{ flex: 1, justifyContent: 'center', padding: '0.8rem', minWidth: '150px' }}
+          >
+            <Navigation size={18} />
+            <span>Waze (GPS)</span>
+          </button>
           
           <SlideButton
             active={station.status === 'busy'}
@@ -284,8 +328,9 @@ const StationDetail = () => {
             icon={Plug}
             onConfirm={() => {
               if (station.status === 'available') {
-                handleStatusUpdate('busy');
-                if (addPoints) addPoints(5);
+                handleStatusUpdate('busy').then((updated) => {
+                  if (updated && addPoints) addPoints('plug', station.id);
+                });
               } else {
                 handleStatusUpdate('available');
               }
