@@ -141,13 +141,16 @@ const MapView = () => {
   const defaultCenter = [36.8065, 10.1815]; // Tunis
   const center = selectedStation ? [selectedStation.lat, selectedStation.lng] : defaultCenter;
   const zoom = selectedStation ? 14 : 7;
+  const cartoKey = import.meta.env.VITE_CARTO_BASEMAP_KEY;
 
   return (
     <div className="map-container">
       <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }} zoomControl={false}>
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; CARTO'
+          url={cartoKey
+            ? `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoKey)}`
+            : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'}
         />
         <ZoomControl position="bottomright" />
         <MapResizer />
