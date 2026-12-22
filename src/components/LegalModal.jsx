@@ -88,7 +88,7 @@ const LegalModal = ({ isOpen, onClose }) => {
               <p>
                 <strong>Nom de l'application :</strong> EVTN - Recharge Tunisie<br/>
                 <strong>Développé par :</strong> Communauté EVTN<br/>
-                <strong>Email de contact :</strong> contact@evtn-app.tn<br/>
+                <strong>Email de contact :</strong> <a href="mailto:contact.evtn.app@gmail.com">contact.evtn.app@gmail.com</a><br/>
               </p>
 
               <h4 style={{ marginTop: '1rem', color: 'var(--text-main)' }}>2. Hébergement</h4>
