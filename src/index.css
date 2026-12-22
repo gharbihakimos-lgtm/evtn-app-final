@@ -82,6 +82,7 @@ body {
 /* Layout Structure */
 .app {
   height: 100vh;
+  height: 100dvh;
   width: 100vw;
   display: flex;
   flex-direction: column;
@@ -1145,6 +1146,12 @@ body {
     flex: 1;
     overflow: hidden;
     flex-direction: column;
+  }
+
+  .map-container,
+  .map-container .leaflet-container {
+    min-height: 0;
+    height: 100%;
   }
   
   /* Mobile Tab Toggle */

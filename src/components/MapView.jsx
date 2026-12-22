@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap, ZoomControl } from 'react-leaflet';
 import { useStations } from '../context/StationsContext';
 import { useGeolocation } from '../hooks/useGeolocation';
@@ -42,15 +42,27 @@ const ChangeView = ({ center, zoom }) => {
 const MapResizer = () => {
   const map = useMap();
   useEffect(() => {
-    map.invalidateSize();
-    const t1 = setTimeout(() => map.invalidateSize(), 150);
-    const t2 = setTimeout(() => map.invalidateSize(), 500);
-    const handleResize = () => map.invalidateSize();
+    const invalidate = () => map.invalidateSize({ pan: false });
+    invalidate();
+    const t1 = setTimeout(invalidate, 100);
+    const t2 = setTimeout(invalidate, 400);
+    const t3 = setTimeout(invalidate, 1000);
+    const handleResize = () => requestAnimationFrame(invalidate);
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(handleResize)
+      : null;
+    if (observer && map.getContainer()) observer.observe(map.getContainer());
+
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(t3);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+      observer?.disconnect();
     };
   }, [map]);
   return null;
@@ -127,6 +139,7 @@ const MapView = () => {
   const { filteredStations, selectedStation, setSelectedStation } = useStations();
   const { position } = useGeolocation();
   const { theme } = useTheme();
+  const [useTileFallback, setUseTileFallback] = useState(false);
 
   const defaultCenter = [36.8065, 10.1815]; // Tunis
   const center = selectedStation ? [selectedStation.lat, selectedStation.lng] : defaultCenter;
@@ -136,10 +149,16 @@ const MapView = () => {
     <div className="map-container">
       <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }} zoomControl={false}>
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
-          url={theme === 'dark' 
-            ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"}
+          key={useTileFallback ? 'osm-fallback' : `carto-${theme}`}
+          attribution={useTileFallback
+            ? '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+            : '&copy; OpenStreetMap &copy; CARTO'}
+          url={useTileFallback
+            ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+            : theme === 'dark'
+              ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+              : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'}
+          eventHandlers={{ tileerror: () => setUseTileFallback(true) }}
         />
         <ZoomControl position="bottomright" />
         <MapResizer />
