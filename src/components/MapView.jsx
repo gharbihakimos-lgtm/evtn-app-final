@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap, ZoomControl } from 'react-leaflet';
 import { useStations } from '../context/StationsContext';
 import { useGeolocation } from '../hooks/useGeolocation';
-import { useTheme } from '../context/ThemeContext';
 import { Locate } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet-routing-machine';
@@ -138,8 +137,6 @@ const LocateMeControl = ({ position }) => {
 const MapView = () => {
   const { filteredStations, selectedStation, setSelectedStation } = useStations();
   const { position } = useGeolocation();
-  const { theme } = useTheme();
-  const [useTileFallback, setUseTileFallback] = useState(false);
 
   const defaultCenter = [36.8065, 10.1815]; // Tunis
   const center = selectedStation ? [selectedStation.lat, selectedStation.lng] : defaultCenter;
@@ -149,16 +146,8 @@ const MapView = () => {
     <div className="map-container">
       <MapContainer center={center} zoom={zoom} style={{ height: '100%', width: '100%' }} zoomControl={false}>
         <TileLayer
-          key={useTileFallback ? 'osm-fallback' : `carto-${theme}`}
-          attribution={useTileFallback
-            ? '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
-            : '&copy; OpenStreetMap &copy; CARTO'}
-          url={useTileFallback
-            ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-            : theme === 'dark'
-              ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-              : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'}
-          eventHandlers={{ tileerror: () => setUseTileFallback(true) }}
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <ZoomControl position="bottomright" />
         <MapResizer />
