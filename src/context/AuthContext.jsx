@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { auth, db, isFirebaseConfigured } from '../config/firebase';
-import { doc, getDoc, setDoc, updateDoc, increment, collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, query, orderBy, getDocs } from 'firebase/firestore';
 import { 
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword, 
   signOut, 
+  deleteUser,
   onAuthStateChanged,
   updateProfile,
   signInWithPopup,
@@ -96,58 +97,73 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (email, password) => {
-    if (!isFirebaseConfigured) {
-      const mockUser = { id: 'mock-id', name: email.split('@')[0], email };
-      setUser(mockUser);
-      setIsAuthenticated(true);
-      localStorage.setItem('evtn_user', JSON.stringify(mockUser));
-      return;
-    }
+    if (!isFirebaseConfigured) throw new Error('Connexion indisponible : Firebase n’est pas configuré.');
     await signInWithEmailAndPassword(auth, email, password);
   };
 
   const signup = async (name, email, password) => {
-    if (!isFirebaseConfigured) {
-      const mockUser = { id: 'mock-id', name, email };
-      setUser(mockUser);
-      setIsAuthenticated(true);
-      localStorage.setItem('evtn_user', JSON.stringify(mockUser));
-      return;
-    }
+    if (!isFirebaseConfigured) throw new Error('Inscription indisponible : Firebase n’est pas configuré.');
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(userCredential.user, { displayName: name });
     setUser(prev => ({ ...prev, name }));
   };
 
   const loginWithGoogle = async () => {
-    if (!isFirebaseConfigured) {
-      const mockUser = { id: 'mock-google', name: 'Google User', email: 'google@example.com' };
-      setUser(mockUser);
-      setIsAuthenticated(true);
-      localStorage.setItem('evtn_user', JSON.stringify(mockUser));
-      return;
-    }
+    if (!isFirebaseConfigured) throw new Error('Connexion Google indisponible : Firebase n’est pas configuré.');
     const provider = new GoogleAuthProvider();
     await signInWithPopup(auth, provider);
   };
 
   const logout = async () => {
-    if (!isFirebaseConfigured) {
-      setUser(null);
-      setIsAuthenticated(false);
-      localStorage.removeItem('evtn_user');
-      return;
-    }
+    if (!isFirebaseConfigured) throw new Error('Déconnexion indisponible : Firebase n’est pas configuré.');
     await signOut(auth);
   };
 
-  const addPoints = async (amount) => {
-    if (!user) return;
-    const newPoints = (user.points || 0) + amount;
-    setUser(prev => ({ ...prev, points: newPoints }));
-    if (isFirebaseConfigured) {
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, { points: increment(amount) });
+  const deleteAccount = async () => {
+    if (!user) throw new Error('Aucun compte connecté.');
+    if (!isFirebaseConfigured) {
+      localStorage.removeItem('evtn_user');
+      setUser(null);
+      setIsAuthenticated(false);
+      return;
+    }
+    if (!auth.currentUser) throw new Error('Veuillez vous reconnecter puis réessayer.');
+
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch('/api/delete-account', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'Impossible de supprimer le compte.');
+    setUser(null);
+    setIsAuthenticated(false);
+    await signOut(auth);
+  };
+
+  const addPoints = async (type, sourceId) => {
+    if (!user) return false;
+    const localAwards = { station: 10, review: 5, checkin: 2, plug: 5 };
+    if (!isFirebaseConfigured) return false;
+    if (!auth.currentUser || !sourceId) return false;
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/award-points', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ type, sourceId })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Impossible d’ajouter les points.');
+      setUser(prev => ({ ...prev, points: result.points }));
+      return result.awarded;
+    } catch (error) {
+      console.error('Reward request failed:', error);
+      return false;
     }
   };
 
@@ -167,25 +183,17 @@ export function AuthProvider({ children }) {
 
   const updateUserProfile = async (data) => {
     if (!user) return;
-    const updatedUser = { ...user, ...data };
-    setUser(updatedUser);
-    
-    if (isFirebaseConfigured) {
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, data);
-    } else {
-      localStorage.setItem('evtn_user', JSON.stringify(updatedUser));
+    if (['id', 'email', 'isAdmin'].some((field) => Object.hasOwn(data, field))) {
+      throw new Error('Ces informations ne peuvent pas être modifiées depuis le profil.');
     }
+    if (!isFirebaseConfigured) throw new Error('Profil indisponible : Firebase n’est pas configuré.');
+    const userRef = doc(db, 'users', user.id);
+    await updateDoc(userRef, data);
+    setUser(prev => ({ ...prev, ...data }));
   };
 
   const getAllUsers = async () => {
-    if (!isFirebaseConfigured) {
-      // Mock data if no firebase
-      return [
-        { id: '1', name: 'John Doe', email: 'john@example.com', points: 150, isAdmin: true },
-        { id: '2', name: 'Jane Smith', email: 'jane@example.com', points: 80, isAdmin: false }
-      ];
-    }
+    if (!isFirebaseConfigured) return [];
     try {
       const q = query(collection(db, 'users'), orderBy('name', 'asc'));
       const snapshot = await getDocs(q);
@@ -197,21 +205,34 @@ export function AuthProvider({ children }) {
   };
 
   const updateUserRole = async (userId, isAdmin) => {
-    if (!isFirebaseConfigured) return;
-    try {
-      const userRef = doc(db, 'users', userId);
-      await updateDoc(userRef, { isAdmin });
-    } catch (e) {
-      console.error("Error updating user role:", e);
+    if (!isFirebaseConfigured || !user?.isAdmin || !auth.currentUser) {
+      throw new Error('Action réservée à un administrateur connecté.');
+    }
+
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch('/api/update-user-role', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ userId, isAdmin })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || 'Impossible de modifier le rôle.');
     }
   };
 
   const getLeaderboard = async () => {
-    if (!isFirebaseConfigured) return [];
+    if (!isFirebaseConfigured || !auth.currentUser) return [];
     try {
-      const q = query(collection(db, 'users'), orderBy('points', 'desc'), limit(10));
-      const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/leaderboard', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!response.ok) throw new Error('Unable to load leaderboard');
+      return await response.json();
     } catch (e) {
       console.error("Error fetching leaderboard:", e);
       return [];
@@ -220,28 +241,30 @@ export function AuthProvider({ children }) {
 
   const redeemCoupon = async (coupon) => {
     if (!user) throw new Error("Veuillez vous connecter pour débloquer cette offre");
-    if ((user.points || 0) < coupon.pointsCost) {
-      throw new Error(`Points insuffisants. Il vous manque ${coupon.pointsCost - (user.points || 0)} points.`);
+    if (isFirebaseConfigured) {
+      if (!auth.currentUser) throw new Error('Veuillez vous reconnecter pour débloquer cette offre.');
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/redeem-coupon', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ couponId: coupon.id })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Impossible de débloquer cette offre.');
+
+      const { remainingPoints, ...redeemedCoupon } = result;
+      setUser(prev => ({
+        ...prev,
+        points: remainingPoints,
+        coupons: [redeemedCoupon, ...(prev.coupons || [])]
+      }));
+      return redeemedCoupon;
     }
 
-    const passCode = `EVTN-PASS-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-    const newCouponItem = {
-      ...coupon,
-      passCode,
-      redeemedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + (coupon.validityDays || 30) * 24 * 60 * 60 * 1000).toISOString(),
-      isUsed: false
-    };
-
-    const newPoints = (user.points || 0) - coupon.pointsCost;
-    const updatedCoupons = [newCouponItem, ...(user.coupons || [])];
-
-    await updateUserProfile({
-      points: newPoints,
-      coupons: updatedCoupons
-    });
-
-    return newCouponItem;
+    throw new Error('Les offres sont indisponibles : Firebase n’est pas configuré.');
   };
 
   return (
@@ -251,6 +274,7 @@ export function AuthProvider({ children }) {
       login, 
       signup, 
       logout, 
+      deleteAccount,
       addPoints, 
       loginWithGoogle,
       toggleFavorite,
