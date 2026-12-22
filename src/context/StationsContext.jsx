@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { mockStations } from '../data/mockStations';
-import { db, storage, isFirebaseConfigured } from '../config/firebase';
+import { auth, db, storage, isFirebaseConfigured } from '../config/firebase';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDocs } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useAuth } from './AuthContext';
@@ -9,18 +8,12 @@ import { useOpenChargeMap } from '../hooks/useOpenChargeMap';
 const StationsContext = createContext();
 
 export function StationsProvider({ children }) {
-  const [firebaseStations, setFirebaseStations] = useState(mockStations);
+  const [firebaseStations, setFirebaseStations] = useState([]);
   const { ocmStations } = useOpenChargeMap();
 
-  // Combine Firebase stations + mockStations + OCM stations, avoiding duplicates
+  // Combine Firebase stations and live OpenChargeMap stations, avoiding duplicates.
   const stations = React.useMemo(() => {
     const combined = [...firebaseStations];
-    
-    // Merge mockStations (the 28 real stations) if not yet in Firebase
-    mockStations.forEach(mock => {
-      const exists = combined.some(s => s.id === mock.id || (Math.abs(s.lat - mock.lat) < 0.001 && Math.abs(s.lng - mock.lng) < 0.001));
-      if (!exists) combined.push(mock);
-    });
 
     // Merge live OCM stations
     (ocmStations || []).forEach(ocm => {
@@ -31,7 +24,7 @@ export function StationsProvider({ children }) {
     return combined;
   }, [firebaseStations, ocmStations]);
 
-  const [filteredStations, setFilteredStations] = useState(mockStations);
+  const [filteredStations, setFilteredStations] = useState([]);
   const [selectedStation, setSelectedStation] = useState(null);
   const [filters, setFilters] = useState({
     minPower: 0,
@@ -60,17 +53,6 @@ export function StationsProvider({ children }) {
             status: normalizedStatus
           };
         });
-        if (!window.hasSeeded) {
-          window.hasSeeded = true;
-          mockStations.forEach(async (station) => {
-            try {
-              const docRef = doc(db, 'stations', station.id);
-              await setDoc(docRef, station, { merge: true });
-            } catch (err) {
-              console.error("Error seeding station", err);
-            }
-          });
-        }
         setFirebaseStations(stationsData);
       },
       (error) => {
@@ -150,6 +132,7 @@ export function StationsProvider({ children }) {
     });
 
     // 3. Persist to Firestore if configured
+    let persisted = true;
     if (isFirebaseConfigured) {
       const updateData = {
         status: newStatus,
@@ -169,12 +152,16 @@ export function StationsProvider({ children }) {
           const base = stations.find(s => s.id === stationId);
           if (base) {
             await setDoc(stationRef, { ...base, ...updateData }, { merge: true });
+          } else {
+            persisted = false;
           }
         } catch (setErr) {
           console.error("Firestore status update error:", setErr);
+          persisted = false;
         }
       }
     }
+    return persisted;
   }, [stations]);
 
   // Check for expired Check-ins
@@ -211,6 +198,8 @@ export function StationsProvider({ children }) {
     const newStation = {
       ...stationData,
       lastUpdate: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      createdBy: user?.id || null,
       status: stationData.status || 'available',
       rating: 0,
       reviewCount: 0,
@@ -223,13 +212,13 @@ export function StationsProvider({ children }) {
         newStation.photos = [URL.createObjectURL(photoFile)];
       }
       setFirebaseStations(prev => [...prev, newStation]);
-      addPoints?.(10);
+      addPoints?.('station', newStation.id);
       return;
     }
     
-    await addDoc(collection(db, 'stations'), newStation);
-    if (addPoints) await addPoints(10); // Award 10 points for adding a station
-  }, [addPoints]);
+    const stationRef = await addDoc(collection(db, 'stations'), newStation);
+    if (addPoints) await addPoints('station', stationRef.id);
+  }, [addPoints, user]);
 
   const editStation = useCallback(async (stationId, stationData, photoFile = null) => {
     let photoUrl = null;
@@ -299,36 +288,31 @@ export function StationsProvider({ children }) {
         }
         return s;
       }));
-      if (addPoints) addPoints(5);
-      return;
+      if (addPoints) addPoints('review', 'local');
+      return { id: Math.random().toString(36).slice(2), ...review, stationId };
     }
 
-    // Save review to Firestore
-    const reviewData = {
-      ...review,
-      stationId,
-      createdAt: new Date().toISOString()
-    };
-    await addDoc(collection(db, 'reviews'), reviewData);
+    if (!auth.currentUser) throw new Error('Veuillez vous reconnecter pour publier un avis.');
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch('/api/create-review', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        stationId,
+        rating: review.rating,
+        comment: review.comment,
+        photoUrl: review.photoUrl || null
+      })
+    });
+    const savedReview = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(savedReview.error || 'Impossible de publier cet avis.');
 
-    // Update station average
-    const station = stations.find(s => s.id === stationId);
-    if (station) {
-      const newReviewCount = (station.reviewCount || 0) + 1;
-      const newRating = (((station.rating || 0) * (station.reviewCount || 0)) + review.rating) / newReviewCount;
-      const stationRef = doc(db, 'stations', stationId);
-      try {
-        await updateDoc(stationRef, {
-          rating: newRating,
-          reviewCount: newReviewCount
-        });
-      } catch (err) {
-        console.error(err);
-      }
-    }
-    
-    if (addPoints) addPoints(5); // Award 5 points for a review
-  }, [stations, addPoints]);
+    if (addPoints) await addPoints('review', savedReview.id);
+    return savedReview;
+  }, [addPoints]);
 
   const getAdminStats = useCallback(async () => {
     if (!isFirebaseConfigured) {
