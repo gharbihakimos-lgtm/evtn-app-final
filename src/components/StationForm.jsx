@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useStations } from '../context/StationsContext';
+import { useAuth } from '../context/AuthContext';
+import { isFirebaseConfigured } from '../config/firebase';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { POWER_OPTIONS, CONNECTOR_TYPES, AMENITIES_OPTIONS } from '../data/mockStations';
 import { X, Camera } from 'lucide-react';
@@ -8,6 +10,7 @@ const CITIES = ['Tunis', 'Sfax', 'Sousse', 'Bizerte', 'Nabeul', 'Ariana', 'Gabè
 
 const StationForm = ({ isOpen, onClose, initialData = null }) => {
   const { addStation, editStation } = useStations();
+  const { isAuthenticated } = useAuth();
   const [formData, setFormData] = useState({
     name: initialData?.name || '',
     address: initialData?.address || '',
@@ -97,6 +100,10 @@ const StationForm = ({ isOpen, onClose, initialData = null }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (isFirebaseConfigured && !isAuthenticated) {
+      setError('Connectez-vous pour proposer ou modifier une borne.');
+      return;
+    }
     if (!formData.name || !formData.address || !formData.city || !formData.lat || !formData.lng || (formData.connectors || []).length === 0) {
       setError('Veuillez remplir tous les champs obligatoires et choisir au moins un connecteur.');
       return;

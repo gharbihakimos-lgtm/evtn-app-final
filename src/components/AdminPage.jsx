@@ -35,9 +35,13 @@ const AdminPage = ({ onExit }) => {
 
   const handleToggleRole = async (userId, currentRole) => {
     if (window.confirm("Changer le rôle de cet utilisateur ?")) {
-      await updateUserRole(userId, !currentRole);
-      const updatedUsers = await getAllUsers();
-      if (Array.isArray(updatedUsers)) setUsers(updatedUsers);
+      try {
+        await updateUserRole(userId, !currentRole);
+        const updatedUsers = await getAllUsers();
+        if (Array.isArray(updatedUsers)) setUsers(updatedUsers);
+      } catch (error) {
+        window.alert(error.message || 'Impossible de modifier le rôle.');
+      }
     }
   };
 

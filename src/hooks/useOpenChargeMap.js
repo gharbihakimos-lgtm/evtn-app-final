@@ -68,13 +68,9 @@ export const useOpenChargeMap = () => {
 
   useEffect(() => {
     const fetchStations = async () => {
-      const apiKey = import.meta.env.VITE_OCM_API_KEY || '6df7a3b1-a596-4ae0-80aa-031f3756bd21';
-
       setLoading(true);
       try {
-        const response = await fetch(
-          `https://api.openchargemap.io/v3/poi/?output=json&countrycode=TN&maxresults=200&key=${apiKey}`
-        );
+        const response = await fetch('/api/openchargemap');
         
         if (!response.ok) {
           throw new Error('Erreur lors de la récupération depuis OpenChargeMap');
