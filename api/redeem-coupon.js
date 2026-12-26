@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
 import { mockCoupons } from '../src/data/mockCoupons.js';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
       isUsed: false
     };
 
-    const db = getFirestore(app);
+    const db = getAdminFirestore(app);
     const userRef = db.collection('users').doc(caller.uid);
     const result = await db.runTransaction(async (transaction) => {
       const userSnapshot = await transaction.get(userRef);

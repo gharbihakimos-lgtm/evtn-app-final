@@ -1,6 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -14,7 +13,7 @@ export default async function handler(req, res) {
     if (!token) return res.status(401).json({ error: 'Authentication required' });
     await getAuth(app).verifyIdToken(token);
 
-    const snapshot = await getFirestore(app).collection('users')
+    const snapshot = await getAdminFirestore(app).collection('users')
       .orderBy('points', 'desc')
       .limit(10)
       .get();

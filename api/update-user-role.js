@@ -1,6 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -20,7 +19,7 @@ export default async function handler(req, res) {
     }
     if (caller.uid === userId) return res.status(400).json({ error: 'You cannot change your own role' });
 
-    const db = getFirestore();
+    const db = getAdminFirestore(app);
     const callerSnapshot = await db.collection('users').doc(caller.uid).get();
     if (callerSnapshot.data()?.isAdmin !== true) {
       return res.status(403).json({ error: 'Administrator access required' });

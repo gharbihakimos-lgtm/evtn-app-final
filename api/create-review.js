@@ -1,6 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -36,7 +35,7 @@ export default async function handler(req, res) {
       safePhotoUrl = parsedUrl.toString();
     }
 
-    const db = getFirestore(app);
+    const db = getAdminFirestore(app);
     const stationRef = db.collection('stations').doc(stationId);
     const userRef = db.collection('users').doc(caller.uid);
     const reviewRef = db.collection('reviews').doc();

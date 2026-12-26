@@ -1,5 +1,4 @@
-import { getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 function mapStation(ocm) {
   const address = ocm.AddressInfo || {};
@@ -51,7 +50,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const db = getFirestore(getFirebaseAdminApp());
+    const db = getAdminFirestore(getFirebaseAdminApp());
     const response = await fetch(
       `https://api.openchargemap.io/v3/poi/?output=json&countrycode=TN&maxresults=200&key=${encodeURIComponent(apiKey)}`
     );

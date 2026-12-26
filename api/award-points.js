@@ -1,6 +1,6 @@
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { FieldValue } from 'firebase-admin/firestore';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 const REWARD_POINTS = { station: 10, review: 5, checkin: 2, plug: 5 };
 
@@ -22,7 +22,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid reward request' });
     }
 
-    const db = getFirestore(app);
+    const db = getAdminFirestore(app);
     const userRef = db.collection('users').doc(caller.uid);
     const now = new Date();
     let rewardId;

@@ -1,6 +1,5 @@
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
+import { getAdminFirestore, getFirebaseAdminApp } from '../lib/firebaseAdmin.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -15,7 +14,7 @@ export default async function handler(req, res) {
     const app = getFirebaseAdminApp();
     const firebaseAuth = getAuth(app);
     const caller = await firebaseAuth.verifyIdToken(token);
-    const db = getFirestore(app);
+    const db = getAdminFirestore(app);
 
     // Remove reviews and uploaded photos before removing the user identity.
     const reviews = await db.collection('reviews').where('userId', '==', caller.uid).get();
