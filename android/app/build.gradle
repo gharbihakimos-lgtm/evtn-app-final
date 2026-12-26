@@ -7,8 +7,8 @@ android {
         applicationId "com.evtn.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "1.0.3"
+        versionCode 5
+        versionName "1.0.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +16,30 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def signingProperties = new Properties()
+            def signingPropertiesFile = rootProject.file('keystore.properties')
+            if (signingPropertiesFile.exists()) {
+                signingPropertiesFile.withInputStream { signingProperties.load(it) }
+            }
+            def releaseStoreFile = rootProject.file('../evtn-release-key.jks')
+            def releaseStorePassword = System.getenv('EVTN_KEYSTORE_PASSWORD') ?: signingProperties.getProperty('storePassword')
+            def releaseKeyAlias = System.getenv('EVTN_KEY_ALIAS') ?: signingProperties.getProperty('keyAlias')
+            def releaseKeyPassword = System.getenv('EVTN_KEY_PASSWORD') ?: signingProperties.getProperty('keyPassword')
+            if (!releaseStoreFile.exists()) throw new GradleException("Release keystore not found: ${releaseStoreFile}")
+            if (!releaseStorePassword || !releaseKeyAlias || !releaseKeyPassword) {
+                throw new GradleException('Set EVTN_KEYSTORE_PASSWORD, EVTN_KEY_ALIAS, and EVTN_KEY_PASSWORD to build a signed release.')
+            }
+            storeFile releaseStoreFile
+            storePassword releaseStorePassword
+            keyAlias releaseKeyAlias
+            keyPassword releaseKeyPassword
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
