@@ -3,6 +3,20 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom)[\\/]/ },
+            { name: 'firebase', test: /node_modules[\\/]firebase[\\/]/ },
+            { name: 'leaflet', test: /node_modules[\\/](leaflet|react-leaflet|leaflet-routing-machine)[\\/]/ },
+            { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ }
+          ]
+        }
+      }
+    }
+  },
   plugins: [
     react(),
     VitePWA({
